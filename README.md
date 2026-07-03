@@ -108,3 +108,15 @@ rationale in its message) against the upstream commit pinned in
 
 [jless](https://github.com/PaulJuliusMartinez/jless) by Paul Julius Martinez
 (MIT) does all the heavy lifting.
+
+## Testing
+
+```
+make unit   # nvim -l tests/run.lua — the jq transform and R's path replay
+make e2e    # tests/e2e.sh — drives the real plugin in nvim inside tmux
+make test   # both
+```
+
+The unit tests need only nvim and jq. The e2e test additionally needs tmux
+and a patched jless (`make build`); it opens the fixture, asserts on the
+rendered screen, and exercises path-yanking, `R`, and `q`.

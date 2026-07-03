@@ -1,0 +1,3 @@
+{"id": 0, "text": "line one\nline two\n\nafter a blank line", "nums": [1, 2, 3], "nested": {"a": {"deep": "value"}, "a-b": 2}, "long": "this is a single long line with no newlines that should get folded because it is well past forty characters"}
+{"id": 1, "text": "second record text\nwith two lines", "nums": [4, 5], "nested": {"x": 1}}
+{"id": 2, "text": "third", "nums": [6]}
