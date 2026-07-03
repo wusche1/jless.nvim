@@ -1,0 +1,135 @@
+diff --git a/src/app.rs b/src/app.rs
+index 467bb4d..f4b0f46 100644
+--- a/src/app.rs
++++ b/src/app.rs
+@@ -318,18 +318,11 @@ impl App {
+                     None
+                 }
+                 KeyEvent(Key::Char('y')) => {
+-                    match &self.clipboard_context {
+-                        Ok(_) => {
+-                            self.input_state = InputState::PendingYCommand;
+-                            self.input_buffer.clear();
+-                            self.buffer_input(b'y');
+-                        }
+-                        Err(err) => {
+-                            let msg = format!("Unable to access clipboard: {err}");
+-                            self.set_error_message(msg);
+-                        }
+-                    }
+-
++                    // Patched: always allow yanking; without an X11 clipboard we
++                    // fall back to OSC 52 in copy_content.
++                    self.input_state = InputState::PendingYCommand;
++                    self.input_buffer.clear();
++                    self.buffer_input(b'y');
+                     None
+                 }
+                 KeyEvent(Key::Char('z')) => {
+@@ -864,7 +857,9 @@ impl App {
+             | ContentTarget::BracketPath
+             | ContentTarget::QueryPath) => {
+                 let path_type = match ct {
+-                    ContentTarget::DotPath => flatjson::PathType::Dot,
++                    // Patched: include the top-level document index (e.g. "[7].question")
++                    // so paths into multi-document (jsonl) files are unambiguous.
++                    ContentTarget::DotPath => flatjson::PathType::DotWithTopLevelIndex,
+                     ContentTarget::BracketPath => flatjson::PathType::Bracket,
+                     ContentTarget::QueryPath => flatjson::PathType::Query,
+                     _ => unreachable!(),
+@@ -887,8 +882,11 @@ impl App {
+     fn copy_content(&mut self, content_target: ContentTarget) {
+         match self.get_content_target_data(content_target) {
+             Ok(content) => {
+-                // Checked when the user first hits 'y'.
+-                let clipboard = self.clipboard_context.as_mut().unwrap();
++                // Patched: mirror yanks to a side-channel file so wrappers
++                // (e.g. the nvim jsonl view) can read them programmatically.
++                if let Ok(path) = std::env::var("JLESS_YANK_FILE") {
++                    let _ = std::fs::write(path, &content);
++                }
+ 
+                 let focused_row = &self.viewer.flatjson[self.viewer.focused_row];
+ 
+@@ -904,12 +902,31 @@ impl App {
+                     ContentTarget::QueryPath => "query path",
+                 };
+ 
+-                if let Err(err) = clipboard.set_contents(content) {
++                // Patched: use the X11 clipboard when available, otherwise emit
++                // an OSC 52 sequence so the local terminal (through ssh/tmux)
++                // sets its clipboard.
++                let (result, via) = match self.clipboard_context.as_mut() {
++                    Ok(clipboard) => (
++                        clipboard.set_contents(content).map_err(|e| e.to_string()),
++                        "clipboard",
++                    ),
++                    Err(_) => (
++                        write!(
++                            self.screen_writer.stdout,
++                            "\x1b]52;c;{}\x07",
++                            base64_encode(content.as_bytes())
++                        )
++                        .and_then(|_| self.screen_writer.stdout.flush())
++                        .map_err(|e| e.to_string()),
++                        "clipboard (OSC 52)",
++                    ),
++                };
++                if let Err(err) = result {
+                     self.set_error_message(format!(
+-                        "Unable to copy {content_type} to clipboard: {err}"
++                        "Unable to copy {content_type} to {via}: {err}"
+                     ));
+                 } else {
+-                    self.set_info_message(format!("Copied {content_type} to clipboard"));
++                    self.set_info_message(format!("Copied {content_type} to {via}"));
+                 }
+             }
+             Err(err) => self.set_warning_message(err),
+@@ -983,3 +1000,17 @@ impl App {
+         }
+     }
+ }
++
++fn base64_encode(data: &[u8]) -> String {
++    const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
++    let mut out = String::with_capacity(data.len().div_ceil(3) * 4);
++    for chunk in data.chunks(3) {
++        let b = [chunk[0], *chunk.get(1).unwrap_or(&0), *chunk.get(2).unwrap_or(&0)];
++        let n = ((b[0] as u32) << 16) | ((b[1] as u32) << 8) | (b[2] as u32);
++        out.push(T[(n >> 18) as usize & 63] as char);
++        out.push(T[(n >> 12) as usize & 63] as char);
++        out.push(if chunk.len() > 1 { T[(n >> 6) as usize & 63] as char } else { '=' });
++        out.push(if chunk.len() > 2 { T[(n as usize) & 63] as char } else { '=' });
++    }
++    out
++}
+diff --git a/src/lineprinter.rs b/src/lineprinter.rs
+index 2ef0577..d583cad 100644
+--- a/src/lineprinter.rs
++++ b/src/lineprinter.rs
+@@ -424,7 +424,10 @@ impl<'a, 'b> LinePrinter<'a, 'b> {
+     // Check if a line has a label. A line has a label if it has
+     // a key, or if we are in data mode and we have a parent.
+     fn has_label(&self) -> bool {
+-        self.row.key_range.is_some() || (self.mode == Mode::Data && self.row.parent.is_some())
++        // Patched: string array items render bare (no [N]: index label), so text
++        // blocks preprocessed into arrays of lines read as plain text.
++        self.row.key_range.is_some()
++            || (self.mode == Mode::Data && self.row.parent.is_some() && !self.row.is_string())
+     }
+ 
+     // Get the type of a label, either Key or Index.
+@@ -507,10 +510,10 @@ impl<'a, 'b> LinePrinter<'a, 'b> {
+         let mut quoted = false;
+         let color = Self::color_for_value_type(&self.row.value);
+ 
+-        // Strip quotes from strings.
++        // Strip quotes from strings and render them raw (patched: no quote delimiters).
+         if self.row.is_string() {
+             value_ref = &value_ref[1..value_ref.len() - 1];
+-            quoted = true;
++            quoted = false;
+         }
+ 
+         let mut used_space = 0;
