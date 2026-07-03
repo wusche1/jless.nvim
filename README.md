@@ -9,6 +9,8 @@ window width, numeric lists compacted to one line. Records fold like jless
 nodes. All your nvim bindings keep working — the buffer stays in normal mode
 and only jless's keys are forwarded to it.
 
+![demo](assets/demo.gif)
+
 ```
   1 ▼ (11) {step: 0, question: […], side_input: "1 0 1 1 0", …}
   2     step: 0
