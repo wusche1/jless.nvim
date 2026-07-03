@@ -1,0 +1,30 @@
+From 517d2355ca3c80c717312338eb052e3774de1f2e Mon Sep 17 00:00:00 2001
+From: Julian Schulz <wuschelschulz8@gmail.com>
+Date: Fri, 3 Jul 2026 11:31:23 +0000
+Subject: [PATCH 2/5] Drop [N]: index labels for string array items
+
+jless.nvim preprocesses multiline strings into arrays of lines; without
+index labels those blocks read as plain paragraphs.
+---
+ src/lineprinter.rs | 5 ++++-
+ 1 file changed, 4 insertions(+), 1 deletion(-)
+
+diff --git a/src/lineprinter.rs b/src/lineprinter.rs
+index 63b6cf3..d583cad 100644
+--- a/src/lineprinter.rs
++++ b/src/lineprinter.rs
+@@ -424,7 +424,10 @@ impl<'a, 'b> LinePrinter<'a, 'b> {
+     // Check if a line has a label. A line has a label if it has
+     // a key, or if we are in data mode and we have a parent.
+     fn has_label(&self) -> bool {
+-        self.row.key_range.is_some() || (self.mode == Mode::Data && self.row.parent.is_some())
++        // Patched: string array items render bare (no [N]: index label), so text
++        // blocks preprocessed into arrays of lines read as plain text.
++        self.row.key_range.is_some()
++            || (self.mode == Mode::Data && self.row.parent.is_some() && !self.row.is_string())
+     }
+ 
+     // Get the type of a label, either Key or Index.
+-- 
+2.50.1
+

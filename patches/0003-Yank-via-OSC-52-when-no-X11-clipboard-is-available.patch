@@ -1,5 +1,17 @@
+From b36225bb7d410105402ea29a251bf8bae31ee579 Mon Sep 17 00:00:00 2001
+From: Julian Schulz <wuschelschulz8@gmail.com>
+Date: Fri, 3 Jul 2026 11:31:23 +0000
+Subject: [PATCH 3/5] Yank via OSC 52 when no X11 clipboard is available
+
+On headless boxes (ssh) there is no display server, so the xcb
+clipboard fails. Emitting an OSC 52 escape lets the local terminal
+(through ssh and tmux with set-clipboard on) set the real clipboard.
+---
+ src/app.rs | 59 +++++++++++++++++++++++++++++++++++++-----------------
+ 1 file changed, 41 insertions(+), 18 deletions(-)
+
 diff --git a/src/app.rs b/src/app.rs
-index 467bb4d..f4b0f46 100644
+index 467bb4d..5f5de1a 100644
 --- a/src/app.rs
 +++ b/src/app.rs
 @@ -318,18 +318,11 @@ impl App {
@@ -26,32 +38,17 @@ index 467bb4d..f4b0f46 100644
                      None
                  }
                  KeyEvent(Key::Char('z')) => {
-@@ -864,7 +857,9 @@ impl App {
-             | ContentTarget::BracketPath
-             | ContentTarget::QueryPath) => {
-                 let path_type = match ct {
--                    ContentTarget::DotPath => flatjson::PathType::Dot,
-+                    // Patched: include the top-level document index (e.g. "[7].question")
-+                    // so paths into multi-document (jsonl) files are unambiguous.
-+                    ContentTarget::DotPath => flatjson::PathType::DotWithTopLevelIndex,
-                     ContentTarget::BracketPath => flatjson::PathType::Bracket,
-                     ContentTarget::QueryPath => flatjson::PathType::Query,
-                     _ => unreachable!(),
-@@ -887,8 +882,11 @@ impl App {
+@@ -887,9 +880,6 @@ impl App {
      fn copy_content(&mut self, content_target: ContentTarget) {
          match self.get_content_target_data(content_target) {
              Ok(content) => {
 -                // Checked when the user first hits 'y'.
 -                let clipboard = self.clipboard_context.as_mut().unwrap();
-+                // Patched: mirror yanks to a side-channel file so wrappers
-+                // (e.g. the nvim jsonl view) can read them programmatically.
-+                if let Ok(path) = std::env::var("JLESS_YANK_FILE") {
-+                    let _ = std::fs::write(path, &content);
-+                }
- 
+-
                  let focused_row = &self.viewer.flatjson[self.viewer.focused_row];
  
-@@ -904,12 +902,31 @@ impl App {
+                 let content_type = match content_target {
+@@ -904,12 +894,31 @@ impl App {
                      ContentTarget::QueryPath => "query path",
                  };
  
@@ -86,7 +83,7 @@ index 467bb4d..f4b0f46 100644
                  }
              }
              Err(err) => self.set_warning_message(err),
-@@ -983,3 +1000,17 @@ impl App {
+@@ -983,3 +992,17 @@ impl App {
          }
      }
  }
@@ -104,32 +101,6 @@ index 467bb4d..f4b0f46 100644
 +    }
 +    out
 +}
-diff --git a/src/lineprinter.rs b/src/lineprinter.rs
-index 2ef0577..d583cad 100644
---- a/src/lineprinter.rs
-+++ b/src/lineprinter.rs
-@@ -424,7 +424,10 @@ impl<'a, 'b> LinePrinter<'a, 'b> {
-     // Check if a line has a label. A line has a label if it has
-     // a key, or if we are in data mode and we have a parent.
-     fn has_label(&self) -> bool {
--        self.row.key_range.is_some() || (self.mode == Mode::Data && self.row.parent.is_some())
-+        // Patched: string array items render bare (no [N]: index label), so text
-+        // blocks preprocessed into arrays of lines read as plain text.
-+        self.row.key_range.is_some()
-+            || (self.mode == Mode::Data && self.row.parent.is_some() && !self.row.is_string())
-     }
- 
-     // Get the type of a label, either Key or Index.
-@@ -507,10 +510,10 @@ impl<'a, 'b> LinePrinter<'a, 'b> {
-         let mut quoted = false;
-         let color = Self::color_for_value_type(&self.row.value);
- 
--        // Strip quotes from strings.
-+        // Strip quotes from strings and render them raw (patched: no quote delimiters).
-         if self.row.is_string() {
-             value_ref = &value_ref[1..value_ref.len() - 1];
--            quoted = true;
-+            quoted = false;
-         }
- 
-         let mut used_space = 0;
+-- 
+2.50.1
+

@@ -92,16 +92,17 @@ opts = {
 
 ## The jless patches
 
-`patches/jless.patch` against the pinned upstream commit in
+`patches/` holds one patch per feature (git format-patch style, each with a
+rationale in its message) against the upstream commit pinned in
 `patches/UPSTREAM_COMMIT`:
 
-- string values render raw: no quote delimiters, no escaped `\n`
-- string items in arrays drop their `[N]:` index label (text blocks read as prose)
-- yank falls back to OSC 52 when no X11 clipboard is available (ssh/tmux)
-- `yp` paths include the top-level document index (`[7].question`), making
-  them unambiguous for multi-record files and jq `-s` compatible
-- yanks are mirrored to `$JLESS_YANK_FILE`, the side-channel this plugin uses
-  to resolve original values and restore position across re-renders
+1. string values render raw: no quote delimiters, no escaped `\n`
+2. string items in arrays drop their `[N]:` index label (text blocks read as prose)
+3. yank falls back to OSC 52 when no X11 clipboard is available (ssh/tmux)
+4. `yp` paths include the top-level document index (`[7].question`), making
+   them unambiguous for multi-record files and jq `-s` compatible
+5. yanks are mirrored to `$JLESS_YANK_FILE`, the side-channel this plugin uses
+   to resolve original values and restore position across re-renders
 
 ## Credits
 

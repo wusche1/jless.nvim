@@ -1,0 +1,32 @@
+From c3e412927c7cfedc7a57e0d663956c3a37cb23a0 Mon Sep 17 00:00:00 2001
+From: Julian Schulz <wuschelschulz8@gmail.com>
+Date: Fri, 3 Jul 2026 11:31:23 +0000
+Subject: [PATCH 5/5] Mirror yanks to $JLESS_YANK_FILE for programmatic
+ wrappers
+
+Lets a host editor read what was yanked without a clipboard round-trip;
+jless.nvim uses this to resolve original values and restore position.
+---
+ src/app.rs | 6 ++++++
+ 1 file changed, 6 insertions(+)
+
+diff --git a/src/app.rs b/src/app.rs
+index dc8fa5a..f4b0f46 100644
+--- a/src/app.rs
++++ b/src/app.rs
+@@ -882,6 +882,12 @@ impl App {
+     fn copy_content(&mut self, content_target: ContentTarget) {
+         match self.get_content_target_data(content_target) {
+             Ok(content) => {
++                // Patched: mirror yanks to a side-channel file so wrappers
++                // (e.g. the nvim jsonl view) can read them programmatically.
++                if let Ok(path) = std::env::var("JLESS_YANK_FILE") {
++                    let _ = std::fs::write(path, &content);
++                }
++
+                 let focused_row = &self.viewer.flatjson[self.viewer.focused_row];
+ 
+                 let content_type = match content_target {
+-- 
+2.50.1
+

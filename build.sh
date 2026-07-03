@@ -13,7 +13,9 @@ fi
 git -C build fetch -q origin
 git -C build checkout -q "$commit"
 git -C build checkout -q -- .
-git -C build apply "$PWD/patches/jless.patch"
+for patch in "$PWD"/patches/0*.patch; do
+    git -C build apply "$patch"
+done
 
 cargo build --release --manifest-path build/Cargo.toml
 

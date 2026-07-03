@@ -1,0 +1,29 @@
+From db6e01b972219f8f7f43272c3106901c693c0073 Mon Sep 17 00:00:00 2001
+From: Julian Schulz <wuschelschulz8@gmail.com>
+Date: Fri, 3 Jul 2026 11:31:23 +0000
+Subject: [PATCH 4/5] yp paths include the top-level document index
+
+For multi-document input (jsonl), ".question" is ambiguous; "[7].question"
+identifies the record and is directly jq --slurp compatible.
+---
+ src/app.rs | 4 +++-
+ 1 file changed, 3 insertions(+), 1 deletion(-)
+
+diff --git a/src/app.rs b/src/app.rs
+index 5f5de1a..dc8fa5a 100644
+--- a/src/app.rs
++++ b/src/app.rs
+@@ -857,7 +857,9 @@ impl App {
+             | ContentTarget::BracketPath
+             | ContentTarget::QueryPath) => {
+                 let path_type = match ct {
+-                    ContentTarget::DotPath => flatjson::PathType::Dot,
++                    // Patched: include the top-level document index (e.g. "[7].question")
++                    // so paths into multi-document (jsonl) files are unambiguous.
++                    ContentTarget::DotPath => flatjson::PathType::DotWithTopLevelIndex,
+                     ContentTarget::BracketPath => flatjson::PathType::Bracket,
+                     ContentTarget::QueryPath => flatjson::PathType::Query,
+                     _ => unreachable!(),
+-- 
+2.50.1
+

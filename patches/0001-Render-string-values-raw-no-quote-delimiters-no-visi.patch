@@ -1,0 +1,33 @@
+From 4d92d8204efcd785af19fe07c04269da652e39f7 Mon Sep 17 00:00:00 2001
+From: Julian Schulz <wuschelschulz8@gmail.com>
+Date: Fri, 3 Jul 2026 11:31:23 +0000
+Subject: [PATCH 1/5] Render string values raw: no quote delimiters, no visible
+ escapes
+
+For reading JSON whose strings are prose (model outputs, chat logs),
+the quotes and \n escapes are pure noise. Value colors still
+distinguish strings from numbers.
+---
+ src/lineprinter.rs | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/src/lineprinter.rs b/src/lineprinter.rs
+index 2ef0577..63b6cf3 100644
+--- a/src/lineprinter.rs
++++ b/src/lineprinter.rs
+@@ -507,10 +507,10 @@ impl<'a, 'b> LinePrinter<'a, 'b> {
+         let mut quoted = false;
+         let color = Self::color_for_value_type(&self.row.value);
+ 
+-        // Strip quotes from strings.
++        // Strip quotes from strings and render them raw (patched: no quote delimiters).
+         if self.row.is_string() {
+             value_ref = &value_ref[1..value_ref.len() - 1];
+-            quoted = true;
++            quoted = false;
+         }
+ 
+         let mut used_space = 0;
+-- 
+2.50.1
+
