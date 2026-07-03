@@ -43,7 +43,7 @@ lazy.nvim:
 
 ```lua
 {
-  "YOURNAME/jless.nvim",
+  "wusche1/jless.nvim",
   build = "./build.sh",
   opts = {},
 }
