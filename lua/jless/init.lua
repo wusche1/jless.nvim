@@ -196,25 +196,29 @@ function M.view(file, buf)
     vim.defer_fn(poll, 100)
   end
 
+  local function clip(text, msg)
+    if pcall(vim.fn.setreg, "+", text) then
+      vim.notify(msg)
+    else
+      vim.notify("no clipboard provider — see :h clipboard", vim.log.levels.WARN)
+    end
+  end
   vim.keymap.set("n", "yv", function()
     resolve_original(function(jqpath, raw)
-      vim.fn.setreg("+", (raw:gsub("\n$", "")))
-      vim.notify("Copied raw value at " .. jqpath)
+      clip((raw:gsub("\n$", "")), "Copied raw value at " .. jqpath)
     end)
   end, { buffer = buf })
   for _, lhs in ipairs({ "yp", "yq" }) do
     vim.keymap.set("n", lhs, function()
       resolve_original(function(jqpath)
-        vim.fn.setreg("+", jqpath)
-        vim.notify("Copied path " .. jqpath)
+        clip(jqpath, "Copied path " .. jqpath)
       end)
     end, { buffer = buf })
   end
   vim.keymap.set("n", "yb", function()
     resolve_original(function(jqpath)
       local py = jqpath:gsub("%.([%w_]+)", '["%1"]'):gsub("^%.", "")
-      vim.fn.setreg("+", py)
-      vim.notify("Copied python-style path " .. py)
+      clip(py, "Copied python-style path " .. py)
     end)
   end, { buffer = buf })
 
