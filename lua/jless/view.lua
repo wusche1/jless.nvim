@@ -9,27 +9,32 @@ local M = {}
 
 M._restore = {}
 
--- keys forwarded verbatim; NOT forwarded: <Space> (often leader), ":" (cmdline)
+-- keys forwarded verbatim; NOT forwarded: <Space> (often leader), ":" (cmdline),
+-- H/L (commonly prev/next buffer)
 local FORWARD = {
-  "j", "k", "h", "l", "J", "K", "H", "c", "e", "C", "E", ".",
+  "j", "k", "h", "l", "J", "K", "c", "e", "C", "E", ".",
   "gg", "G", "q", "n", "N", "*", "#",
   "yy", "yk", "ys",
 }
 
 function M.open(file, buf, opts, jless_bin)
-  vim.bo[buf].bufhidden = "wipe"
   local width = math.max(opts.min_width, vim.api.nvim_win_get_width(0) - opts.fold_margin)
   local yankfile = vim.fn.tempname()
+  -- -N: no jless line numbers — nvim's number column applies instead, since
+  -- the nvim cursor is kept on the focused row
   local chan = vim.fn.jobstart(
-    { "sh", "-c", preprocess.command(file, width, jless_bin) },
+    { "sh", "-c", preprocess.command(file, width, jless_bin) .. " -N" },
     { term = true, env = { JLESS_YANK_FILE = yankfile } })
 
-  -- no nvim chrome: jless draws its own line numbers and cursor
-  vim.wo.number = false
-  vim.wo.relativenumber = false
-  vim.wo.signcolumn = "no"
-  vim.wo.foldcolumn = "0"
-  vim.wo.statuscolumn = ""
+  -- the terminal buffer gets named after its command ("sh…"); call it by the file
+  local termname = vim.api.nvim_buf_get_name(buf)
+  if pcall(vim.api.nvim_buf_set_name, buf, file) then
+    for _, b in ipairs(vim.api.nvim_list_bufs()) do -- drop the rename leftover
+      if b ~= buf and vim.api.nvim_buf_get_name(b) == termname then
+        vim.api.nvim_buf_delete(b, { force = true })
+      end
+    end
+  end
 
   -- keep the nvim cursor on jless's focused row (the filled arrow)
   local function sync_cursor()
@@ -63,6 +68,7 @@ function M.open(file, buf, opts, jless_bin)
     vim.keymap.set("n", k, fwd(k), { buffer = buf })
   end
   vim.keymap.set("n", "<CR>", fwd(" "), { buffer = buf }) -- toggle fold (jless Space)
+  vim.keymap.set("n", "-", fwd("H"), { buffer = buf }) -- focus parent (jless H)
   vim.keymap.set("n", "<Esc>", fwd("\27"), { buffer = buf }) -- cancel jless search
   vim.keymap.set("n", "<C-d>", fwd("\4"), { buffer = buf })
   vim.keymap.set("n", "<C-u>", fwd("\21"), { buffer = buf })

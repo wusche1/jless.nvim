@@ -54,7 +54,7 @@ lazy.nvim:
 ## Keys (inside a jsonl view)
 
 Navigation is jless-native: `j k h l` move/collapse/expand, `J K` jump
-siblings (records at top level), `H` focus parent, `c e C E` deep
+siblings (records at top level), `-` focus parent, `c e C E` deep
 collapse/expand, `gg G`, `Ctrl-d/u`, `Enter` toggles the node under the
 cursor, `/` `?` search (prompt opens in the cmdline), `n N` next/prev match,
 `q` quit.
